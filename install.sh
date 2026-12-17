@@ -1,7 +1,8 @@
 #!/bin/bash
 # Install the RØDECaster App (Windows) under Wine for the RODECaster Video.
 #
-# Downloads the official app from RØDE, checks it is the tested 2.0.115 build,
+# Downloads the official app from RØDE, checks it is a tested build (2.0.116,
+# or 2.0.115 via --zip),
 # sets up a dedicated Wine prefix, applies the compatibility patch and installs
 # a launcher. With sudo it also installs udev rules and a NetworkManager
 # connection for the RCV's USB network link.
@@ -14,8 +15,9 @@
 set -euo pipefail
 
 APP_URL="https://update.rode.com/rc-app/RODECaster_App_WIN.zip"
-ZIP_SHA256="c0811d9940189999b3387b552d7b47b2a50adc4d0d41edd0b7675ab8234db12d"
-EXE_SHA256="53dae274164e040ac0d2077045f6538591aaf718985be3e15cf8edc86f5f7223"
+# Tested builds: "version zip-sha256 exe-sha256"
+BUILDS="2.0.116 454fbd8fe76734d4c7dd52691465002671a137500c7d9336bf1f7d6e8237aa56 d6d66f6d482ea872f4bc5f41b240f455c249f95d28bb5e1854f35b9b573d65eb
+2.0.115 c0811d9940189999b3387b552d7b47b2a50adc4d0d41edd0b7675ab8234db12d 53dae274164e040ac0d2077045f6538591aaf718985be3e15cf8edc86f5f7223"
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_DIR="${RODECASTER_LINUX_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/rodecaster-linux}"
@@ -56,8 +58,11 @@ if [ -z "$ZIP" ]; then
     ZIP="$WORK/RODECaster_App_WIN.zip"
     curl -fL --progress-bar -o "$ZIP" "$APP_URL"
 fi
-echo "$ZIP_SHA256  $ZIP" | sha256sum -c --quiet - 2>/dev/null \
-    || die "the download is not RODECaster App 2.0.115 (RØDE may have released an update this installer doesn't support yet)"
+ZIP_HASH=$(sha256sum "$ZIP" | cut -d' ' -f1)
+MATCH=$(grep " $ZIP_HASH " <<<"$BUILDS") \
+    || die "the download is not a tested RODECaster App build (RØDE may have released an update this installer doesn't support yet)"
+read -r VERSION _ EXE_SHA256 <<<"$MATCH"
+echo "RODECaster App $VERSION"
 
 step "Extracting"
 7z x -y -o"$WORK/zip" "$ZIP" >/dev/null

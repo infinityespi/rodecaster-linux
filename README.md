@@ -11,7 +11,7 @@ This repo contains **no RØDE software**. The installer downloads the official a
 | | |
 |---|---|
 | Device | RØDECaster Video, firmware 1.4.03.1549 |
-| App | RØDECaster App **2.0.115** (Windows build) |
+| App | RØDECaster App **2.0.116** (Windows build; 2.0.115 also supported) |
 | Wine | 11.0 (staging) |
 | System | Fedora 44, GNOME on Wayland, NetworkManager |
 
@@ -85,7 +85,7 @@ Without NetworkManager, give `usbncm0` a 169.254.x.x address some other way (for
 
 ## When RØDE releases a new version
 
-The installer only accepts the exact 2.0.115 download and stops with a message if RØDE's file has changed. Supporting a new version means finding the same JUCE VBlank loop in the new binary and updating the address and bytes in `lib/patch_vblank.py`, plus the hashes in `install.sh`.
+The installer only accepts the exact 2.0.116 (or 2.0.115) download and stops with a message if RØDE's file has changed. Supporting a new version means finding the same JUCE VBlank loop in the new binary and adding its addresses and bytes to `BUILDS` in `lib/patch_vblank.py`, plus the hashes in `install.sh`.
 
 ## Troubleshooting
 

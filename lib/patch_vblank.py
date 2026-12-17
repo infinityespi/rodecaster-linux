@@ -1,17 +1,17 @@
-"""Patch RODECasterApp.exe 2.0.115 so its UI repaints under Wine.
+"""Patch RODECasterApp.exe (2.0.115 / 2.0.116) so its UI repaints under Wine.
 
 Wine's IDXGIOutput::WaitForVBlank is a stub that always fails. The app is
 built with JUCE 7.0.9, which only flushes deferred repaints when a VBlank
 arrives, so under Wine nothing is redrawn after a window's first paint (black
 pages, frozen progress bars, clicks with no visible effect).
 
-JUCE's VBlank thread loop (at VA 0x140ff5060) calls WaitForVBlank and, on
+JUCE's VBlank thread loop calls WaitForVBlank and, on
 failure, sleeps 1 ms and retries. This patch rewrites that failure branch to
 Sleep(16) and then continue into the normal "VBlank happened" path, giving
 ~60 Hz repaints.
 
 The patch is 30 bytes and contains no RØDE code. It only applies to the exact
-2.0.115 binary: the original bytes are checked before anything is written.
+builds listed in BUILDS: the original bytes are checked before anything is written.
 Running it again on an already-patched file does nothing.
 
 Usage: python3 patch_vblank.py RODECasterApp.exe
@@ -19,10 +19,14 @@ Usage: python3 patch_vblank.py RODECasterApp.exe
 import struct
 import sys
 
-VA = 0x140ff509d             # start of the failure branch
-SUCCESS_PATH = 0x140ff5071   # "VBlank happened" path
-SLEEP_IAT = 0x141dce4d8      # import address table entry for kernel32!Sleep
-ORIG = bytes.fromhex("488b0d8c2d08024885c9750a8bcfff152794dd00eb088bd7ff15ad93dd00")
+# Per build: start of the failure branch, the "VBlank happened" path, the
+# import address table entry for kernel32!Sleep, and the original bytes.
+BUILDS = {
+    "2.0.115": (0x140ff509d, 0x140ff5071, 0x141dce4d8,
+                "488b0d8c2d08024885c9750a8bcfff152794dd00eb088bd7ff15ad93dd00"),
+    "2.0.116": (0x140ff4e6d, 0x140ff4e41, 0x141dcf4d8,
+                "488b0d144008024885c9750a8bcfff1557a6dd00eb088bd7ff15dda5dd00"),
+}
 
 
 def file_offset(data, va):
@@ -39,7 +43,7 @@ def file_offset(data, va):
     raise SystemExit("patch_vblank: address not found in the executable")
 
 
-def build_patch():
+def build_patch(VA, SUCCESS_PATH, SLEEP_IAT, ORIG):
     patch = bytearray()
     patch += b"\xb9\x10\x00\x00\x00"                                   # mov ecx, 16
     patch += b"\xff\x15" + struct.pack("<i", SLEEP_IAT - (VA + len(patch) + 6))  # call [Sleep]
@@ -54,17 +58,24 @@ def main():
         raise SystemExit(__doc__)
     exe = sys.argv[1]
     data = bytearray(open(exe, "rb").read())
-    off = file_offset(data, VA)
-    current = bytes(data[off:off + len(ORIG)])
-    patch = build_patch()
-    if current == patch:
-        print("patch_vblank: already patched")
-        return
-    if current != ORIG:
-        raise SystemExit("patch_vblank: unexpected bytes - this is not RODECaster App 2.0.115")
-    data[off:off + len(patch)] = patch
-    open(exe, "wb").write(data)
-    print("patch_vblank: patched")
+    for version, (va, success, sleep_iat, orig) in BUILDS.items():
+        orig = bytes.fromhex(orig)
+        try:
+            off = file_offset(data, va)
+        except SystemExit:
+            continue
+        current = bytes(data[off:off + len(orig)])
+        patch = build_patch(va, success, sleep_iat, orig)
+        if current == patch:
+            print(f"patch_vblank: already patched ({version})")
+            return
+        if current == orig:
+            data[off:off + len(patch)] = patch
+            open(exe, "wb").write(data)
+            print(f"patch_vblank: patched ({version})")
+            return
+    raise SystemExit("patch_vblank: unexpected bytes - not a supported RODECaster App build "
+                     "(" + ", ".join(BUILDS) + ")")
 
 
 if __name__ == "__main__":
